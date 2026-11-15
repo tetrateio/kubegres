@@ -30,6 +30,7 @@ import (
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	postgresv1 "reactive-tech.io/kubegres/api/v1"
 	"reactive-tech.io/kubegres/controllers/operation"
 	"reactive-tech.io/kubegres/test/resourceConfigs"
@@ -258,7 +259,7 @@ var _ = Describe("Primary instances is not available, checking recovery works", 
 			// The operator updates the Replica first and keeps a blocking operation until it is done.
 			// Before the fix, a failover could not start while that operation was active, and the
 			// operation was only removed once the Primary was ready again: the cluster had no Primary.
-			test.whenEnvVarIsAddedToKubegres(rolloutEnvVarName, rolloutEnvVarValue)
+			test.whenMemoryRequestIsSetInKubegres(rolloutMemoryRequest)
 
 			test.thenSpecUpdateOfReplicaIsInProgress()
 
@@ -269,7 +270,7 @@ var _ = Describe("Primary instances is not available, checking recovery works", 
 			test.ThenPrimaryDbContainsExpectedNbreUsers(expectedNbreUsers)
 			test.ThenReplicaDbContainsExpectedNbreUsers(expectedNbreUsers)
 
-			test.thenAllStatefulSetsHaveEnvVar(rolloutEnvVarName, rolloutEnvVarValue)
+			test.thenAllStatefulSetsHaveMemoryRequest(rolloutMemoryRequest)
 
 			test.GivenUserAddedInPrimaryDb()
 			expectedNbreUsers++
@@ -502,16 +503,15 @@ func (r *PrimaryFailureAndRecoveryTest) ThenReplicaDbContainsExpectedNbreUsers(e
 	}, resourceConfigs.TestTimeout, resourceConfigs.TestRetryInterval).Should(BeTrue())
 }
 
-const (
-	rolloutEnvVarName  = "ROLLOUT_TEST"
-	rolloutEnvVarValue = "1"
-)
+// rolloutMemoryRequest is the memory request set on the Kubegres resource to start a rolling
+// update. The spec change must be one that a StatefulSet spec enforcer applies: "spec.env" is not.
+var rolloutMemoryRequest = resource.MustParse("64Mi")
 
-func (r *PrimaryFailureAndRecoveryTest) whenEnvVarIsAddedToKubegres(envVarName, envVarValue string) {
+func (r *PrimaryFailureAndRecoveryTest) whenMemoryRequestIsSetInKubegres(memoryRequest resource.Quantity) {
 	kubegres, err := r.resourceRetriever.GetKubegres()
 	Expect(err).Should(Succeed())
 
-	kubegres.Spec.Env = append(kubegres.Spec.Env, core.EnvVar{Name: envVarName, Value: envVarValue})
+	kubegres.Spec.Resources.Requests = core.ResourceList{core.ResourceMemory: memoryRequest}
 	r.resourceCreator.UpdateResource(kubegres, "Kubegres")
 }
 
@@ -546,7 +546,7 @@ func (r *PrimaryFailureAndRecoveryTest) thenSpecUpdateOfReplicaIsInProgress() {
 	}, resourceConfigs.TestTimeout, time.Second).Should(BeTrue())
 }
 
-func (r *PrimaryFailureAndRecoveryTest) thenAllStatefulSetsHaveEnvVar(envVarName, envVarValue string) {
+func (r *PrimaryFailureAndRecoveryTest) thenAllStatefulSetsHaveMemoryRequest(memoryRequest resource.Quantity) {
 	Eventually(func() bool {
 		kubegres, err := r.resourceRetriever.GetKubegres()
 		if err != nil || kubegres.Status.BlockingOperation.OperationId != "" {
@@ -559,8 +559,8 @@ func (r *PrimaryFailureAndRecoveryTest) thenAllStatefulSetsHaveEnvVar(envVarName
 		}
 
 		for _, kubegresResource := range kubegresResources.Resources {
-			if !hasEnvVar(kubegresResource.StatefulSet.Spec, envVarName, envVarValue) {
-				log.Println("StatefulSet does not have the env var yet: ", kubegresResource.StatefulSet.Name)
+			if !hasMemoryRequest(kubegresResource.StatefulSet.Spec, memoryRequest) {
+				log.Println("StatefulSet does not have the memory request yet: ", kubegresResource.StatefulSet.Name)
 				return false
 			}
 		}
@@ -569,15 +569,9 @@ func (r *PrimaryFailureAndRecoveryTest) thenAllStatefulSetsHaveEnvVar(envVarName
 	}, resourceConfigs.TestTimeout, resourceConfigs.TestRetryInterval).Should(BeTrue())
 }
 
-func hasEnvVar(statefulSetSpec apps.StatefulSetSpec, envVarName, envVarValue string) bool {
-	for _, container := range statefulSetSpec.Template.Spec.Containers {
-		for _, envVar := range container.Env {
-			if envVar.Name == envVarName && envVar.Value == envVarValue {
-				return true
-			}
-		}
-	}
-	return false
+func hasMemoryRequest(statefulSetSpec apps.StatefulSetSpec, memoryRequest resource.Quantity) bool {
+	current, ok := statefulSetSpec.Template.Spec.Containers[0].Resources.Requests[core.ResourceMemory]
+	return ok && current.Cmp(memoryRequest) == 0
 }
 
 func (r *PrimaryFailureAndRecoveryTest) givenNewKubegresReplicationSlotsAreSetTo(rs *postgresv1.ReplicationSlots, replicas int) {
