@@ -356,7 +356,23 @@ func (r *sidecarContainerSpec) givenNewKubegresSpecHasSidecarContainersSetTo(con
 	r.kubegresResource.Spec.Replicas = &two
 }
 
+// givenNoSpecUpdateIsInProgress waits until the operator has finished the previous spec update.
+// A change made before that only starts once the previous operation times out after 300 seconds,
+// which is longer than TestTimeout.
+func (r *sidecarContainerSpec) givenNoSpecUpdateIsInProgress() {
+	Eventually(func() bool {
+		kubegres, err := r.resourceRetriever.GetKubegres()
+		if err != nil {
+			return false
+		}
+		return kubegres.Status.BlockingOperation.OperationId == ""
+
+	}, resourceConfigs.TestTimeout, resourceConfigs.TestRetryInterval).Should(BeTrue())
+}
+
 func (r *sidecarContainerSpec) givenExistingKubegresSpecSidecarContainersIsSetTo(containers []corev1.Container) {
+	r.givenNoSpecUpdateIsInProgress()
+
 	var err error
 	r.kubegresResource, err = r.resourceRetriever.GetKubegres()
 	if err != nil {
