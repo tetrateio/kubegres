@@ -192,6 +192,7 @@ func (r *CleanupReplicationSlotsReconciler) Reconcile(ctx context.Context, reque
 
 func (r *CleanupReplicationSlotsReconciler) SetupWithManager(mgr manager.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
+		Named("kubegres-cleanup-replication-slots").
 		For(&kubegresv1.Kubegres{}).
 		Complete(r)
 }

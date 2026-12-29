@@ -90,6 +90,7 @@ func NewDBConnectionReconciler(c client.Client, logger logr.Logger, connStore *s
 func (r *DBConnectionReconciler) SetupWithManager(mgr manager.Manager) error {
 	return errors.Join(
 		ctrl.NewControllerManagedBy(mgr).
+			Named("kubegres-db-connection").
 			For(&apiv1.Kubegres{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 			Complete(kubegresReconciler{
 				DBConnectionReconciler: r,

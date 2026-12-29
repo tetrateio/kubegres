@@ -21,12 +21,12 @@ limitations under the License.
 package util
 
 import (
+	"fmt"
 	"log"
 	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	log2 "reactive-tech.io/kubegres/controllers/ctx/log"
 )
 
 type MockEventRecorderTestUtil struct {
@@ -58,29 +58,21 @@ func (r *MockEventRecorderTestUtil) RemoveAllEvents() {
 }
 
 func (r *MockEventRecorderTestUtil) Event(object runtime.Object, eventtype, reason, message string) {
-	r.Eventf(object, eventtype, reason, message)
-}
-
-func (r *MockEventRecorderTestUtil) Eventf(object runtime.Object, eventtype, reason, messageFmt string, args ...interface{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	messageFmt = r.constructFullMsg(messageFmt, args)
-	log.Println("Event - eventtype: '" + eventtype + "', reason: '" + reason + "', message: '" + messageFmt + "'")
-	r.eventRecords = append(r.eventRecords, EventRecord{Eventtype: eventtype, Reason: reason, Message: messageFmt})
+	log.Println("Event - eventtype: '" + eventtype + "', reason: '" + reason + "', message: '" + message + "'")
+	r.eventRecords = append(r.eventRecords, EventRecord{Eventtype: eventtype, Reason: reason, Message: message})
+}
+
+// Eventf formats the message with fmt.Sprintf, as the client-go recorder does.
+func (r *MockEventRecorderTestUtil) Eventf(object runtime.Object, eventtype, reason, messageFmt string, args ...interface{}) {
+	r.Event(object, eventtype, reason, fmt.Sprintf(messageFmt, args...))
 }
 
 func (r *MockEventRecorderTestUtil) PastEventf(object runtime.Object, timestamp metav1.Time, eventtype, reason, messageFmt string, args ...interface{}) {
-	r.Eventf(object, eventtype, reason, messageFmt, args)
+	r.Eventf(object, eventtype, reason, messageFmt, args...)
 }
 
 func (r *MockEventRecorderTestUtil) AnnotatedEventf(object runtime.Object, annotations map[string]string, eventtype, reason, messageFmt string, args ...interface{}) {
-	r.Eventf(object, eventtype, reason, messageFmt, args)
-}
-
-func (r *MockEventRecorderTestUtil) constructFullMsg(msg string, keysAndValues ...interface{}) string {
-	keysAndValuesStr := log2.InterfacesToStr(keysAndValues...)
-	if keysAndValuesStr != "" {
-		return msg + " " + keysAndValuesStr
-	}
-	return msg
+	r.Eventf(object, eventtype, reason, messageFmt, args...)
 }

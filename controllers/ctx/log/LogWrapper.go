@@ -55,17 +55,17 @@ func (r *LogWrapper) Warning(msg string, keysAndValues ...interface{}) {
 
 func (r *LogWrapper) InfoEvent(eventReason string, msg string, keysAndValues ...interface{}) {
 	r.Info(msg, keysAndValues...)
-	r.Recorder.Eventf(r.Kubegres, v1.EventTypeNormal, eventReason, r.constructFullMsg(msg, keysAndValues))
+	r.Recorder.Eventf(r.Kubegres, v1.EventTypeNormal, eventReason, "%s", r.constructFullMsg(msg, keysAndValues))
 }
 
 func (r *LogWrapper) ErrorEvent(eventReason string, err error, msg string, keysAndValues ...interface{}) {
 	r.Error(err, msg, keysAndValues...)
-	r.Recorder.Eventf(r.Kubegres, v1.EventTypeWarning, eventReason, r.constructFullErrMsg(err, msg, keysAndValues))
+	r.Recorder.Eventf(r.Kubegres, v1.EventTypeWarning, eventReason, "%s", r.constructFullErrMsg(err, msg, keysAndValues))
 }
 
 func (r *LogWrapper) WarningEvent(eventReason string, msg string, keysAndValues ...interface{}) {
 	r.Warning(msg, keysAndValues...)
-	r.Recorder.Eventf(r.Kubegres, v1.EventTypeWarning, eventReason, r.constructFullMsg(msg, keysAndValues))
+	r.Recorder.Eventf(r.Kubegres, v1.EventTypeWarning, eventReason, "%s", r.constructFullMsg(msg, keysAndValues))
 }
 
 func (r *LogWrapper) constructFullMsg(msg string, keysAndValues ...interface{}) string {
